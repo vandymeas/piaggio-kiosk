@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piaggio Cambodia - Welcome Kiosk</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    /* ១. គេហទំព័រ Landing Page របស់ Piaggio Cambodia */
+    #landing-frame {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      border: none;
+      z-index: 1;
+    }
+
+    /* ២. ផ្ទាំង Overlay គ្របពីលើ Landing Page */
+    #welcome-screen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    #welcome-screen.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* រូបភាពស្វាគមន៍ទំហំប្រហែល ៥០% នៅចំកណ្តាលអេក្រង់ Monitor */
+    #welcome-screen img {
+      width: 50vw;
+      max-height: 75vh;
+      height: auto;
+      object-fit: contain;
+      border-radius: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+    }
+
+    /* Animation រត់ចូលពីឆ្វេងទៅស្តាំ ហើយលោតអុក (Bouncy) */
+    #welcome-screen.active img {
+      animation: bounceInLeft 0.85s cubic-bezier(0.215, 0.610, 0.355, 1.000) forwards;
+    }
+
+    @keyframes bounceInLeft {
+      0% {
+        opacity: 0;
+        transform: translateX(-100vw) scale(0.8);
+      }
+      60% {
+        opacity: 1;
+        transform: translateX(30px) scale(1.05);
+      }
+      75% {
+        transform: translateX(-14px) scale(0.97);
+      }
+      90% {
+        transform: translateX(6px) scale(1.02);
+      }
+      100% {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+      }
+    }
+
+    /* ៣. ផ្ទាំងចុចចាប់ផ្តើមដំបូង */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+      z-index: 20;
+    }
+
+    #start-overlay h1 {
+      font-size: 2.5rem;
+      margin-bottom: 14px;
+      letter-spacing: 1px;
+    }
+
+    #start-overlay p {
+      font-size: 1.15rem;
+      opacity: 0.85;
+      margin-bottom: 32px;
+      max-width: 480px;
+      line-height: 1.6;
+    }
+
+    #start-btn {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      padding: 18px 44px;
+      font-size: 1.25rem;
+      font-weight: bold;
+      border-radius: 50px;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(2, 132, 199, 0.45);
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+
+    #start-btn:hover {
+      background: #0369a1;
+    }
+
+    #start-btn:active {
+      transform: scale(0.96);
+    }
+
+    #camera, #motion-canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- គេហទំព័រ Piaggio Cambodia -->
+  <iframe id="landing-frame" src="https://piaggiocambodia.vercel.app/" allow="autoplay"></iframe>
+
+  <!-- រូបភាពស្វាគមន៍ Overlay -->
+  <div id="welcome-screen">
+    <img src="welcome.jpg" alt="Welcome to Piaggio Cambodia" />
+  </div>
+
+  <!-- ផ្ទាំងចាប់ផ្តើម -->
+  <div id="start-overlay">
+    <h1>PIAGGIO CAMBODIA</h1>
+    <p>ចុចប៊ូតុងខាងក្រោមដើម្បីបើកពេញអេក្រង់ Monitor ភ្ជាប់ Webcam ចាប់ភ្ញៀវ និងបើកសំឡេងស្វាគមន៍។</p>
+    <button id="start-btn">ចាប់ផ្តើមប្រព័ន្ធ</button>
+  </div>
+
+  <!-- ឧបករណ៍សំឡេង និងកាមេរ៉ា -->
+  <audio id="welcome-audio" src="welcome.mp3" preload="auto"></audio>
+  <video id="camera" autoplay playsinline muted></video>
+  <canvas id="motion-canvas" width="160" height="120"></canvas>
+
+  <script>
+    const WELCOME_DURATION_MS = 10000; // បង្ហាញរូបស្វាគមន៍ ១០ វិនាទី
+    const COOLDOWN_MS = 5000;          // សម្រាក ៥ វិនាទីក្រោយចប់ ទើបចាប់ភ្ញៀវថ្មី
+    const PIXEL_DIFF_THRESHOLD = 30;   // កម្រិតខុសគ្នានៃពន្លឺ
+    const MOTION_RATIO = 0.08;         // ៨% នៃកាមេរ៉ាមានចលនា (បន្ថយជា 0.05 បើភ្ញៀវដើរឆ្ងាយពីកាមេរ៉ា)
+
+    const startOverlay = document.getElementById("start-overlay");
+    const startBtn = document.getElementById("start-btn");
+    const welcomeScreen = document.getElementById("welcome-screen");
+    const welcomeAudio = document.getElementById("welcome-audio");
+    const video = document.getElementById("camera");
+    const canvas = document.getElementById("motion-canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+    let state = "IDLE";
+    let prevFrame = null;
+    let wakeLock = null;
+
+    async function keepScreenAwake() {
+      try {
+        if ("wakeLock" in navigator) {
+          wakeLock = await navigator.wakeLock.request("screen");
+        }
+      } catch (err) {
+        console.log("Wake Lock error:", err);
+      }
+    }
+
+    startBtn.addEventListener("click", async () => {
+      try {
+        // ១. ដោះសោសំឡេង
+        welcomeAudio.volume = 0;
+        await welcomeAudio.play();
+        welcomeAudio.pause();
+        welcomeAudio.currentTime = 0;
+        welcomeAudio.volume = 1;
+
+        // ២. បើក Webcam លើកុំព្យូទ័រ/Monitor
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 320, height: 240 },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        // ៣. បើកពេញអេក្រង់ Monitor (Fullscreen) និងទប់អេក្រង់កុំឱ្យរលត់
+        if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+        await keepScreenAwake();
+
+        // ៤. ចាប់ផ្តើមចាប់ចលនា
+        startOverlay.style.display = "none";
+        setInterval(checkMotion, 250);
+      } catch (err) {
+        alert("មិនអាចបើក Webcam បានទេ! សូមពិនិត្យថាបានដោត Webcam និងចុច Allow កាមេរ៉ា។");
+      }
+    });
+
+    function checkMotion() {
+      if (state !== "IDLE" || video.readyState < 2) return;
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const currentFrame = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+      if (prevFrame) {
+        let changedPixels = 0;
+        const totalPixels = canvas.width * canvas.height;
+
+        for (let i = 0; i < currentFrame.length; i += 4) {
+          const rDiff = Math.abs(currentFrame[i] - prevFrame[i]);
+          const gDiff = Math.abs(currentFrame[i + 1] - prevFrame[i + 1]);
+          const bDiff = Math.abs(currentFrame[i + 2] - prevFrame[i + 2]);
+
+          if ((rDiff + gDiff + bDiff) / 3 > PIXEL_DIFF_THRESHOLD) {
+            changedPixels++;
+          }
+        }
+
+        if (changedPixels / totalPixels > MOTION_RATIO) {
+          triggerWelcome();
+        }
+      }
+
+      prevFrame = new Uint8ClampedArray(currentFrame);
+    }
+
+    function triggerWelcome() {
+      state = "WELCOME";
+      welcomeScreen.classList.add("active");
+
+      welcomeAudio.currentTime = 0;
+      welcomeAudio.play().catch(() => {});
+
+      setTimeout(() => {
+        welcomeScreen.classList.remove("active");
+        state = "COOLDOWN";
+        prevFrame = null;
+
+        setTimeout(() => {
+          state = "IDLE";
+        }, COOLDOWN_MS);
+      }, WELCOME_DURATION_MS);
+    }
+  </script>
+</body>
+</html>
