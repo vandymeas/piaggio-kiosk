@@ -2,14 +2,23 @@
 <html lang="km">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Piaggio Cambodia - Welcome Kiosk</title>
+
+  <!-- ការកំណត់សម្រាប់ដំឡើងជា App ពិតៗ (Android, iOS, Computer) -->
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="icon.png" />
+
   <style>
     * {
       margin: 0;
       padding: 0;
       box-sizing: border-box;
       user-select: none;
+      -webkit-user-select: none;
     }
 
     html, body {
@@ -25,7 +34,7 @@
       position: fixed;
       inset: 0;
       width: 100vw;
-      height: 100vh;
+      height: 100dvh;
       border: none;
       z-index: 1;
     }
@@ -35,7 +44,7 @@
       position: fixed;
       inset: 0;
       width: 100vw;
-      height: 100vh;
+      height: 100dvh;
       background: rgba(0, 0, 0, 0.25);
       display: flex;
       align-items: center;
@@ -51,10 +60,10 @@
       pointer-events: auto;
     }
 
-    /* រូបភាពស្វាគមន៍ទំហំប្រហែល ៥០% នៅចំកណ្តាលអេក្រង់ Monitor */
+    /* រូបភាពស្វាគមន៍ទំហំប្រហែល ៥០% នៅចំកណ្តាលអេក្រង់ */
     #welcome-screen img {
       width: 50vw;
-      max-height: 75vh;
+      max-height: 75dvh;
       height: auto;
       object-fit: contain;
       border-radius: 20px;
@@ -104,13 +113,13 @@
     }
 
     #start-overlay h1 {
-      font-size: 2.5rem;
+      font-size: 2.2rem;
       margin-bottom: 14px;
       letter-spacing: 1px;
     }
 
     #start-overlay p {
-      font-size: 1.15rem;
+      font-size: 1.05rem;
       opacity: 0.85;
       margin-bottom: 32px;
       max-width: 480px;
@@ -121,8 +130,8 @@
       background: #0284c7;
       color: #fff;
       border: none;
-      padding: 18px 44px;
-      font-size: 1.25rem;
+      padding: 16px 40px;
+      font-size: 1.2rem;
       font-weight: bold;
       border-radius: 50px;
       cursor: pointer;
@@ -156,7 +165,7 @@
   <!-- ផ្ទាំងចាប់ផ្តើម -->
   <div id="start-overlay">
     <h1>PIAGGIO CAMBODIA</h1>
-    <p>ចុចប៊ូតុងខាងក្រោមដើម្បីបើកពេញអេក្រង់ Monitor ភ្ជាប់ Webcam ចាប់ភ្ញៀវ និងបើកសំឡេងស្វាគមន៍។</p>
+    <p>ចុចប៊ូតុងខាងក្រោមដើម្បីបើកពេញអេក្រង់ ភ្ជាប់កាមេរ៉ាចាប់ភ្ញៀវ និងបើកសំឡេងស្វាគមន៍។</p>
     <button id="start-btn">ចាប់ផ្តើមប្រព័ន្ធ</button>
   </div>
 
@@ -166,10 +175,15 @@
   <canvas id="motion-canvas" width="160" height="120"></canvas>
 
   <script>
+    // ចុះឈ្មោះ Service Worker សម្រាប់ដំឡើងជា App (PWA)
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+
     const WELCOME_DURATION_MS = 10000; // បង្ហាញរូបស្វាគមន៍ ១០ វិនាទី
     const COOLDOWN_MS = 5000;          // សម្រាក ៥ វិនាទីក្រោយចប់ ទើបចាប់ភ្ញៀវថ្មី
     const PIXEL_DIFF_THRESHOLD = 30;   // កម្រិតខុសគ្នានៃពន្លឺ
-    const MOTION_RATIO = 0.08;         // ៨% នៃកាមេរ៉ាមានចលនា (បន្ថយជា 0.05 បើភ្ញៀវដើរឆ្ងាយពីកាមេរ៉ា)
+    const MOTION_RATIO = 0.08;         // ៨% នៃកាមេរ៉ាមានចលនា
 
     const startOverlay = document.getElementById("start-overlay");
     const startBtn = document.getElementById("start-btn");
@@ -193,16 +207,26 @@
       }
     }
 
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && wakeLock === null) {
+        keepScreenAwake();
+      }
+    });
+
     startBtn.addEventListener("click", async () => {
+      // ១. ដោះសោសំឡេង
       try {
-        // ១. ដោះសោសំឡេង
         welcomeAudio.volume = 0;
         await welcomeAudio.play();
         welcomeAudio.pause();
         welcomeAudio.currentTime = 0;
         welcomeAudio.volume = 1;
+      } catch (audioErr) {
+        console.warn("Audio warning:", audioErr);
+      }
 
-        // ២. បើក Webcam លើកុំព្យូទ័រ/Monitor
+      // ២. បើកកាមេរ៉ា / Webcam
+      try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { width: 320, height: 240 },
           audio: false
@@ -210,17 +234,15 @@
         video.srcObject = stream;
         await video.play();
 
-        // ៣. បើកពេញអេក្រង់ Monitor (Fullscreen) និងទប់អេក្រង់កុំឱ្យរលត់
         if (document.documentElement.requestFullscreen) {
           document.documentElement.requestFullscreen().catch(() => {});
         }
         await keepScreenAwake();
 
-        // ៤. ចាប់ផ្តើមចាប់ចលនា
         startOverlay.style.display = "none";
         setInterval(checkMotion, 250);
       } catch (err) {
-        alert("មិនអាចបើក Webcam បានទេ! សូមពិនិត្យថាបានដោត Webcam និងចុច Allow កាមេរ៉ា។");
+        alert("មិនអាចបើកកាមេរ៉ាបានទេ! សូមពិនិត្យថាបានដោត Webcam និងចុច Allow កាមេរ៉ា។");
       }
     });
 
